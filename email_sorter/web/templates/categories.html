@@ -112,6 +112,8 @@
         <div class="toggles">
           <label class="check"><input type="checkbox" name="track_expiry" id="track_expiry" {% if form.track_expiry %}checked{% endif %}>{{ _('Track expiry date') }}
             {{ help(_('The model recognises time-limited offers. After the last valid day the mail is moved to the folder for expired mail.')) }}</label>
+          <label class="check"><input type="checkbox" name="danger" id="danger" {% if form.danger %}checked{% endif %}>{{ _('Dangerous mail') }}
+            {{ help(_('For phishing, scams and other suspicious mail: it is shown in red, and Sortroom does not offer to unsubscribe from its senders – that would only tell them your address is read.')) }}</label>
         </div>
         <label class="f expiry-folder"><span class="lt">{{ _('Target folder for expired mail') }} {{ help(_('Only for this category. Empty: the default folder from the settings (%(folder)s).', folder=box.cfg.expired_folder) if box.cfg.expired_folder else _('Only for this category. Empty: the default folder from the settings.')) }}</span>
           <input type="text" name="expired_folder" value="{{ form.expired_folder }}" list="known-folders" spellcheck="false" data-folder

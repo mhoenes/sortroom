@@ -14,7 +14,8 @@ from email_sorter.config import load_mailboxes
 from email_sorter.classifier import Decision
 from email_sorter.store import Store
 from email_sorter.web import editor
-from email_sorter.web.editing import EditError, delete_category, save_category, save_sender_rules, save_settings
+from email_sorter.web.editing import (EditError, delete_category, rename_category_key, save_category, save_sender_rules,
+                                       save_settings)
 from support import example_config
 
 PASSWORD = "richtig-geheim"
@@ -800,3 +801,47 @@ def test_the_settings_page_offers_the_forgetting(client, setup):
     (setup / "mailboxes" / "privat" / "mailbox.toml").write_text(
         MAILBOX + "\n[log]\nforget_after_months = 18\n", encoding="utf-8")
     assert '<option value="18" selected>18 Monate</option>' in client.get("/ui/m/privat/settings").text
+
+
+def test_a_category_is_dangerous_by_its_setting_or_by_its_standard_key(setup):
+    shared = setup / "config.toml"
+    form = {"description": "Betrugsversuche", "folder": "INBOX/Phishing"}
+    save_category(_box(setup), shared, "phishing", form, create=True)
+    assert not _box(setup).cfg.categories["phishing"].danger and "danger" not in _raw(setup)["categories"]["phishing"]
+    save_category(_box(setup), shared, "phishing", {**form, "danger": "on"})
+    assert _box(setup).cfg.categories["phishing"].danger and _raw(setup)["categories"]["phishing"]["danger"] is True
+    save_category(_box(setup), shared, "phishing", form)  # unticked: back to the default
+    assert not _box(setup).cfg.categories["phishing"].danger and "danger" not in _raw(setup)["categories"]["phishing"]
+    # the standard keys are dangerous unless the file says otherwise (a mailbox from before the setting)
+    save_category(_box(setup), shared, "verdaechtig", {**form, "danger": "on"}, create=True)
+    assert _box(setup).cfg.categories["verdaechtig"].danger and "danger" not in _raw(setup)["categories"]["verdaechtig"]
+    save_category(_box(setup), shared, "verdaechtig", form)
+    assert not _box(setup).cfg.categories["verdaechtig"].danger
+    assert _raw(setup)["categories"]["verdaechtig"]["danger"] is False
+
+
+def test_renaming_the_key_carries_the_danger_setting_along(setup):
+    shared = setup / "config.toml"
+    form = {"description": "Betrug", "folder": "INBOX/Betrug"}
+    box_file = setup / "mailboxes" / "privat" / "mailbox.toml"  # as a mailbox from before the setting has it
+    box_file.write_text(MAILBOX + '\n[categories.verdaechtig]\ndescription = "Betrug"\nfolder = "INBOX/Betrug"\n',
+                        encoding="utf-8")
+    assert "danger" not in _raw(setup)["categories"]["verdaechtig"] and _box(setup).cfg.categories["verdaechtig"].danger
+    rename_category_key(_box(setup), shared, "verdaechtig", "betrug")
+    assert _box(setup).cfg.categories["betrug"].danger and _raw(setup)["categories"]["betrug"]["danger"] is True
+    rename_category_key(_box(setup), shared, "betrug", "suspicious")  # to a standard key: nothing to write any more
+    assert _box(setup).cfg.categories["suspicious"].danger
+    save_category(_box(setup), shared, "finanzen", {**form, "danger": "on"})
+    rename_category_key(_box(setup), shared, "finanzen", "geld")
+    assert _box(setup).cfg.categories["geld"].danger  # a setting stays whatever the new key is
+    rename_category_key(_box(setup), shared, "geld", "verdaechtig")
+    assert _box(setup).cfg.categories["verdaechtig"].danger
+
+
+def test_the_category_page_has_the_danger_checkbox(client, setup):
+    html = client.get("/ui/m/privat/categories?cat=finanzen").text
+    assert 'name="danger"' in html and "Gefährliche Mails" in html and 'name="danger" id="danger" checked' not in html
+    r = client.post("/ui/m/privat/categories", data={"csrf": _csrf(html), "key": "finanzen", "description": "Geld",
+                                                     "folder": "INBOX/Geld", "danger": "on"}, follow_redirects=False)
+    assert r.status_code == 303 and _box(setup).cfg.categories["finanzen"].danger
+    assert 'name="danger" id="danger" checked' in client.get("/ui/m/privat/categories?cat=finanzen").text

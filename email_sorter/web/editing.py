@@ -20,8 +20,8 @@ import tomlkit
 from tomlkit.items import AoT, Table
 
 from .. import jobs
-from ..config import (DELETE_MAX_DAYS, EXAMPLE_MAILBOXES, IMAP_AUTHS, INBOX_ACTION, MIN_FORGET_MONTHS,
-                      SECRETS_FILE, Config, ConfigError, Credentials,
+from ..config import (DANGER_DEFAULT_KEYS, DELETE_MAX_DAYS, EXAMPLE_MAILBOXES, IMAP_AUTHS, INBOX_ACTION,
+                      MIN_FORGET_MONTHS, SECRETS_FILE, Config, ConfigError, Credentials,
                       Mailbox, _imap_login, _read_toml, config_from_raw, default_label, mailbox_id_for, read_secrets,
                       secrets_writable, stored_credentials, valid_mailbox_id, write_secrets)
 from ..i18n import DEFAULT_LANGUAGE, LANGUAGES, THEMES, _
@@ -152,7 +152,8 @@ def category_view(form: dict) -> dict:
     """A posted category form as the page shows it again (after an error, back from a test)."""
     flag, on_action = star_choice(form)
     return {**{k: str(form.get(k) or "") for k in ("key", "label", "description", "folder", "expired_folder")},
-            "flag": flag, "flag_on_action": on_action, "track_expiry": _checked(form, "track_expiry")}
+            "flag": flag, "flag_on_action": on_action, "track_expiry": _checked(form, "track_expiry"),
+            "danger": _checked(form, "danger")}
 
 
 def key_from_label(label: str) -> str:
@@ -198,6 +199,7 @@ def save_category(box: Mailbox, shared_path: Path, key: str, form: dict, create:
     label = _text(form, "label", 60)
     folder = _folder(form, "folder", _("Target folder"))
     track = _checked(form, "track_expiry")
+    danger = _checked(form, "danger")
     expired = _folder(form, "expired_folder", _("Target folder for expired mail")) if track else ""
 
     table: Table = cats[key] if not create else tomlkit.table()
@@ -208,6 +210,7 @@ def save_category(box: Mailbox, shared_path: Path, key: str, form: dict, create:
     _set(table, "flag", flag, default=False)
     _set(table, "flag_on_action", on_action, default=True)
     _set(table, "track_expiry", track, default=False)
+    _set(table, "danger", danger, default=key in DANGER_DEFAULT_KEYS)  # (False is a value of its own for those)
     _set(table, "expired_folder", expired)
     if create:
         cats[key] = table
@@ -612,6 +615,9 @@ def rename_category_key(box: Mailbox, shared_path: Path, old: str, new: str) -> 
     table = cats[old]
     if "label" not in table:  # keep the name shown in the UI
         table["label"] = default_label(old)
+    danger = bool(table.get("danger", old in DANGER_DEFAULT_KEYS))
+    if danger != (new in DANGER_DEFAULT_KEYS):  # the setting goes along, whatever the keys say
+        table["danger"] = danger
     renamed = tomlkit.table(is_super_table=True)
     for key, t in cats.items():
         renamed[new if key == old else key] = t
