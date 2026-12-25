@@ -101,6 +101,7 @@ flag = true
 description = "Phishing, scams and fraud: fake account warnings, suspended or locked account claims, urgent requests to log in, verify or pay, sender domain that does not belong to the brand it names, misspelled brand names (e.g. AppIe, PayPaI), unexpected prizes, inheritances, crypto or investment offers"
 folder = "INBOX/Verdächtig"
 flag_on_action = false   # never star suspicious mail
+danger = true            # shown in red; its senders are never offered an unsubscribe
 
 [categories.sonstiges]
 description = "Anything that clearly fits none of the other categories"

@@ -142,6 +142,7 @@ def _category_page(request: Request, box_id: str, cat: str = "", new: bool = Fal
                 "flag": current.flag if current else False,
                 "flag_on_action": current.flag_on_action if current else True,
                 "track_expiry": current.track_expiry if current else False,
+                "danger": current.danger if current else False,
                 "expired_folder": (current.expired_folder or "") if current else ""}
         # back from a model test: the form as it was sent to the test, every field, not saved yet
         draft = request.query_params.get("draft")

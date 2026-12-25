@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from ..i18n import _
 from ..store import Store
 from ..unsubscribe import UnsubscribeError, one_click, one_click_link
-from . import DANGER_CATEGORIES, _box, _label, _sidebar, queries, require_login, router
+from . import _box, _label, _sidebar, queries, require_login, router
 from .editor import _flash, _form, _page
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def subscriptions(request: Request, box_id: str, category: str = "", status: str
     q = q.strip()
     db = queries.connect(box.workspace)
     try:
-        everyone = queries.senders(db, category, danger=DANGER_CATEGORIES)
+        everyone = queries.senders(db, category, danger=box.cfg.danger_categories)
     finally:
         if db:
             db.close()
@@ -100,7 +100,7 @@ async def sender_action(request: Request, box_id: str):
             _flash(request, _("Unknown sender."), "err")
         elif action == "unsubscribe":
             url = one_click_link(sender["unsubscribe"]) if sender["one_click"] else None
-            if address in queries.suspicious_senders(store.db, DANGER_CATEGORIES):  # the page offers no button
+            if address in queries.suspicious_senders(store.db, box.cfg.danger_categories):  # the page offers no button
                 _flash(request, _("%(sender)s sent suspicious mail – Sortroom does not unsubscribe from it.",
                                   sender=address), "err")
             elif not url:

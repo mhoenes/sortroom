@@ -21,6 +21,11 @@ class ConfigError(ValueError):
     pass
 
 
+# The categories of the example mailboxes that mean "suspicious": dangerous unless the file says otherwise, so a
+# mailbox from before the setting keeps what it had
+DANGER_DEFAULT_KEYS = frozenset({"verdaechtig", "suspicious"})
+
+
 @dataclass(frozen=True)
 class Category:
     key: str
@@ -31,6 +36,7 @@ class Category:
     track_expiry: bool
     label: str = ""  # display name; defaults to the key with umlauts, e.g. "Persönlich"
     expired_folder: str | None = None  # overrides rules.expired_folder for this category
+    danger: bool = False  # phishing, scams: shown in red, and its senders are never unsubscribed from
 
 
 INBOX_ACTION = "inbox"  # sender rule action: leave the mail in the inbox, untouched
@@ -132,6 +138,10 @@ class Config:
         return next((r for r in self.sender_rules if r.matches(address)), None)
 
     @property
+    def danger_categories(self) -> frozenset[str]:
+        return frozenset(key for key, cat in self.categories.items() if cat.danger)
+
+    @property
     def descriptions(self) -> dict[str, str]:
         return {key: cat.description for key, cat in self.categories.items()}
 
@@ -190,6 +200,7 @@ def config_from_raw(raw: dict, where: str) -> Config:
                 track_expiry=bool(c.get("track_expiry", False)),
                 label=str(c.get("label") or default_label(key)),
                 expired_folder=c.get("expired_folder") or None,
+                danger=bool(c.get("danger", key in DANGER_DEFAULT_KEYS)),
             )
         cfg = Config(
             imap_host=imap["host"],

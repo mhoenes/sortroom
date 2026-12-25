@@ -323,12 +323,8 @@ templates.env.filters["job_when"] = job_when
 templates.env.filters["duration"] = duration
 
 
-# categories shown in red: suspicious mail (key of the German and the English standard categories)
-DANGER_CATEGORIES = {"verdaechtig", "suspicious"}
-
 templates.env.globals["run_status"] = run_status
 templates.env.globals["run_kind"] = run_kind
-templates.env.globals["danger"] = DANGER_CATEGORIES.__contains__
 
 
 # ---------------------------------------------------------------- page helpers
@@ -480,7 +476,7 @@ def overview(request: Request, box_id: str):
     total_7d = sum(n for _c, n in dist)
     top = max((n for _c, n in dist), default=0)
     bars = [{"key": c, "label": _label(box, c), "n": n, "pct": round(100 * n / top, 1) if top else 0,
-             "tone": "inbox" if c == "" else ("danger" if c in DANGER_CATEGORIES else "")} for c, n in dist]
+             "tone": "inbox" if c == "" else ("danger" if c in box.cfg.danger_categories else "")} for c, n in dist]
     return templates.TemplateResponse(request, "overview.html", {
         **_sidebar(request, boxes, box, "overview"), "box": box, "stats": st, "bars": bars,
         "total_7d": total_7d, "runs": runs, "notable": notable, "today": today, "failure": failure,
@@ -523,6 +519,7 @@ def mails(request: Request, box_id: str, q: str = "", category: str = "", folder
         **_sidebar(request, boxes, box, "mails"), "box": box, "f": f, "rows": rows, "total": total,
         "selected": selected, "folders": folder_list, "pages": pages, "periods": queries.PERIODS,
         "query": urlencode(params), "label": lambda k: _label(box, k),
+        "danger": box.cfg.danger_categories.__contains__,  # shown in red
         "link_key": lambda k: quote(k, safe=""), "min_conf": box.cfg.min_confidence,
         "today": datetime.now().date().isoformat(), "offer_rule": rule if rule in box.cfg.categories
         or rule == INBOX_ACTION else "",

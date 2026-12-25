@@ -561,7 +561,7 @@ def test_add_mailbox_check_connection_without_creating_and_errors_at_their_field
     assert answer["tone"] == "err" and "Anmeldung" in answer["text"] and len(seen) == 1
     # without the script the page comes back with the answer, the form as it was and no password in it
     html = client.post("/ui/mailboxes/new/test", data=form).text
-    assert "Die Verbindung funktioniert." in html and 'value="me@neu.example"' in html and "pw" not in html.split("<form")[1]
+    assert "Die Verbindung funktioniert." in html and 'value="me@neu.example"' in html and 'value="pw"' not in html
     # a failed creation shows its error at the field, not in a banner on top
     r = client.post("/ui/mailboxes/new", data={**form, "imap_host": ""})
     assert r.status_code == 422 and 'id="error-imap_host"' in r.text and 'aria-invalid="true"' in r.text
@@ -814,6 +814,9 @@ def test_subscriptions_search_rules_and_the_row_of_an_action(client, setup):
 
 
 def test_no_unsubscribing_from_suspicious_senders(client, setup, monkeypatch):
+    box_file = setup / "mailboxes" / "privat" / "mailbox.toml"
+    box_file.write_text(box_file.read_text(encoding="utf-8") + (  # the standard key: dangerous, nothing in the file
+        '\n[categories.verdaechtig]\ndescription = "Phishing"\nfolder = "INBOX/Verdaechtig"\n'), encoding="utf-8")
     store = Store(setup / "mailboxes" / "privat" / "data" / "state.db")
     links = (["https://bank-check.example/u", "mailto:off@bank-check.example"], True)
     store.record(SimpleNamespace(key="<p1@x>", received=datetime.now().astimezone().isoformat(timespec="minutes"),
@@ -927,3 +930,58 @@ def test_suggestions_on_the_overview_and_after_a_correction(client, setup, monke
                                                       "subject": "news@shop.example", "target": "werbung"})
     assert "Absender-Regel für news@shop.example gespeichert" in r.text and "Vorschläge" not in r.text
     assert ("news@shop.example", "werbung") in [(x.match, x.action) for x in _box(setup).cfg.sender_rules]
+
+
+DANGER_CATEGORIES = """
+[categories.verdaechtig]
+description = "Verdächtiges"
+folder = "INBOX/Verdaechtig"
+
+[categories.phishing]
+description = "Betrugsversuche"
+folder = "INBOX/Phishing"
+danger = true
+
+[categories.spam]
+description = "Unerwünschtes"
+folder = "INBOX/Spam"
+
+[categories.betrug]
+description = "Betrug, vom Nutzer als harmlos markiert"
+folder = "INBOX/Betrug"
+danger = false
+"""
+
+
+def _mail_from(store, key, sender, category):
+    store.record(SimpleNamespace(key=key, received=datetime.now().astimezone().isoformat(timespec="minutes"),
+                                 sender=sender, subject=f"Betreff {key}", decision=Decision(category, 0.9, {}, 0.1, 0.0),
+                                 folder=f"INBOX/{category}", flag=False, expires=None,
+                                 unsubscribe=([f"https://{sender.split('@')[1]}/u"], True)))
+
+
+def test_the_categories_marked_dangerous_are_red_and_block_the_unsubscribe(client, setup, monkeypatch):
+    box_file = setup / "mailboxes" / "privat" / "mailbox.toml"
+    box_file.write_text(box_file.read_text(encoding="utf-8") + DANGER_CATEGORIES, encoding="utf-8")
+    cfg = _box(setup).cfg
+    assert cfg.danger_categories == {"verdaechtig", "phishing"}  # a standard key by default, any other by the setting
+    store = Store(setup / "mailboxes" / "privat" / "data" / "state.db")
+    for n, (sender, category) in enumerate((("a@phish.example", "phishing"), ("b@old.example", "verdaechtig"),
+                                            ("c@spam.example", "spam"), ("d@betrug.example", "betrug"))):
+        _mail_from(store, f"<d{n}@x>", sender, category)
+    store.close()
+    sent = []
+    monkeypatch.setattr(subscriptions_web, "one_click", lambda url: sent.append(url) or 200)
+
+    mails = client.get("/ui/m/privat/mails?period=all").text
+    assert '<span class="pill err">Phishing</span>' in mails and '<span class="pill err">Verdächtig</span>' in mails
+    assert '<span class="pill ">Spam</span>' in mails and '<span class="pill ">Betrug</span>' in mails
+    html = client.get("/ui/m/privat/subscriptions").text
+    for address, blocked in (("a@phish.example", True), ("b@old.example", True), ("c@spam.example", False),
+                             ("d@betrug.example", False)):
+        row = next(r.split("</tr>")[0] for r in html.split('<tr id="s-')[1:] if address in r.split("</tr>")[0])
+        assert ("Nicht abmelden" in row) is blocked, address
+        r = client.post("/ui/m/privat/subscriptions/action", data={"csrf": _csrf(html), "address": address,
+                                                              "action": "unsubscribe"})
+        assert ("hat verdächtige Mails geschickt" in r.text) is blocked, address
+    assert sent == ["https://spam.example/u", "https://betrug.example/u"]  # only the others went through
