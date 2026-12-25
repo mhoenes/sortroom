@@ -424,6 +424,27 @@ class Store:
             "SELECT message_key, category, moved_to FROM processed WHERE source = 'classifier' "
             "AND confidence >= ? AND gone = 0 AND expired_tagged != ?", (min_confidence, MOVED)).fetchall()
 
+    def forget_before(self, cutoff: datetime, dry: bool = False) -> int:
+        """Drop the mails sorted before `cutoff` from the log, and what nothing refers to any more; returns how many
+        mails. Kept are the ones that still wait for something: in the inbox for review (a log without them would
+        sort them again), and offers whose expiry has not been handled. Senders you unsubscribed from stay (that is
+        all that is known of them). `dry` only counts."""
+        when = cutoff.isoformat(timespec="seconds")
+        where = ("processed_at < ? AND NOT ((moved_to IS NULL AND gone = 0) "
+                 "OR (expires IS NOT NULL AND expired_tagged = 0 AND gone = 0))")
+        n = self.db.execute(f"SELECT COUNT(*) FROM processed WHERE {where}", (when,)).fetchone()[0]
+        if dry or not n:
+            return n
+        self.db.execute(f"DELETE FROM processed WHERE {where}", (when,))
+        self.db.execute("DELETE FROM undo WHERE run < ?", (when,))
+        self.db.execute("DELETE FROM corrections WHERE message_key NOT IN (SELECT message_key FROM processed)")
+        logged = {a for (a,) in self.db.execute("SELECT DISTINCT lower(sender) FROM processed")}
+        stale = [(a,) for (a,) in self.db.execute("SELECT address FROM senders WHERE unsubscribed IS NULL")
+                 if a not in logged]
+        self.db.executemany("DELETE FROM senders WHERE address = ?", stale)
+        self.db.commit()
+        return n
+
     def meta(self, key: str) -> str | None:
         row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
         return row[0] if row else None

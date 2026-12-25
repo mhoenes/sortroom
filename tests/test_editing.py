@@ -763,3 +763,40 @@ def test_rules_page_small_things_and_an_unreachable_server_in_the_dry_run(client
     r = client.post("/ui/m/privat/rules/dry-run", headers={"Accept": "application/json"},
                     data={"csrf": _csrf(html), "rows": "0", "drows": "1", "dfolder_0": "INBOX/Werbung", "ddays_0": "30"})
     assert r.json()["tone"] == "err" and "nicht erreichbar" in r.json()["text"] and "getaddrinfo" in r.json()["text"]
+
+
+def test_save_the_forgetting_of_old_mails(setup):
+    form = {"name": "Privat", "imap_host": "imap.example.com", "imap_port": "993", "source_folder": "INBOX",
+            "min_confidence": "0,75", "action_flag_threshold": "0.8", "expiry_threshold": "0,7",
+            "min_age_hours": "24", "lookback_days": "7", "max_per_run": "150", "expired_folder": ""}
+    box = _box(setup)
+    assert box.cfg.forget_after_months == 0 and "log" not in _raw(setup)
+    save_settings(box, setup / "config.toml", {**form, "forget_after_months": "12"})
+    assert _box(setup).cfg.forget_after_months == 12 and _raw(setup)["log"] == {"forget_after_months": 12}
+    save_settings(box, setup / "config.toml", {**form, "forget_after_months": "0"})  # back to keeping everything
+    assert _box(setup).cfg.forget_after_months == 0 and "log" not in _raw(setup)
+    save_settings(box, setup / "config.toml", form)  # not sent (an older caller): left as it is
+    for bad, message in (("3", "mindestens 6 Monate"), ("abc", "Zahl"), ("200", "Werte von 0 bis 120")):
+        with pytest.raises(EditError, match=message):
+            save_settings(box, setup / "config.toml", {**form, "forget_after_months": bad})
+    assert "log" not in _raw(setup)
+
+
+def test_the_settings_page_offers_the_forgetting(client, setup):
+    html = client.get("/ui/m/privat/settings").text
+    assert "Mails vergessen nach" in html and '<option value="0" selected>alles behalten</option>' in html
+    assert '<option value="12">12 Monate</option>' in html and '<option value="6">6 Monate</option>' in html
+    form = {"csrf": _csrf(html), "name": "Privat", "imap_host": "imap.example.de", "imap_port": "993",
+            "source_folder": "INBOX", "min_confidence": "0.7", "action_flag_threshold": "0.8",
+            "expiry_threshold": "0.7", "min_age_hours": "0", "lookback_days": "7", "max_per_run": "150",
+            "schedule_enabled": "1", "schedule_minutes": "10", "reconcile_enabled": "1", "reconcile_hours": "24",
+            "forget_after_months": "24", "box_id": "privat"}
+    r = client.post("/ui/m/privat/settings", data=form, follow_redirects=False)
+    assert r.status_code == 303 and _box(setup).cfg.forget_after_months == 24
+    assert '<option value="24" selected>24 Monate</option>' in client.get("/ui/m/privat/settings").text
+    r = client.post("/ui/m/privat/settings", data={**form, "forget_after_months": "2"})  # too soon: shown at the field
+    assert r.status_code == 422 and 'id="error-forget_after_months"' in r.text and _box(setup).cfg.forget_after_months == 24
+    # a value set by hand in the file still shows
+    (setup / "mailboxes" / "privat" / "mailbox.toml").write_text(
+        MAILBOX + "\n[log]\nforget_after_months = 18\n", encoding="utf-8")
+    assert '<option value="18" selected>18 Monate</option>' in client.get("/ui/m/privat/settings").text

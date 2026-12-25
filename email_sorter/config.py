@@ -12,6 +12,11 @@ import tomlkit
 _KEY_RE = re.compile(r"^[a-z0-9_]+$")
 
 
+# Undo reaches back as far as the run log does (store.RUN_RETENTION_DAYS, 180 days), so a log is never made to
+# forget mails sooner than that
+MIN_FORGET_MONTHS = 6
+
+
 class ConfigError(ValueError):
     pass
 
@@ -117,6 +122,7 @@ class Config:
     schedule_minutes: int = 10
     reconcile_enabled: bool = True   # built-in schedule: reconcile the log with the mailbox every
     reconcile_hours: int = 24        # reconcile_hours, independent of schedule_enabled
+    forget_after_months: int = 0     # the reconcile drops mails sorted longer ago from the log; 0 = keeps them all
 
     def rule_for(self, sender: str) -> SenderRule | None:
         """The first sender rule matching this sender address, if any (case-insensitive)."""
@@ -212,6 +218,7 @@ def config_from_raw(raw: dict, where: str) -> Config:
             schedule_minutes=int(raw.get("schedule", {}).get("interval_minutes", 10)),
             reconcile_enabled=bool(raw.get("schedule", {}).get("reconcile_enabled", True)),
             reconcile_hours=int(raw.get("schedule", {}).get("reconcile_hours", 24)),
+            forget_after_months=int(raw.get("log", {}).get("forget_after_months", 0)),
         )
     except KeyError as e:
         raise ConfigError(f"{where}: missing setting {e}") from None
@@ -224,6 +231,8 @@ def config_from_raw(raw: dict, where: str) -> Config:
         raise ConfigError(f"{where}: schedule.interval_minutes must be between 1 and 1440")
     if not 1 <= cfg.reconcile_hours <= 720:
         raise ConfigError(f"{where}: schedule.reconcile_hours must be between 1 and 720")
+    if cfg.forget_after_months != 0 and not MIN_FORGET_MONTHS <= cfg.forget_after_months <= 120:
+        raise ConfigError(f"{where}: log.forget_after_months must be 0 (never) or between {MIN_FORGET_MONTHS} and 120")
     if cfg.min_age_hours < 0:
         raise ConfigError(f"{where}: min_age_hours must not be negative")
     for name in ("min_confidence", "action_flag_threshold", "expiry_threshold"):

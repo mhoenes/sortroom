@@ -107,6 +107,10 @@
  ],
  "%(num)s mails from %(sender)s were put into %(target)s by hand": "%(num)s Mails von %(sender)s kamen von Hand nach „%(target)s“",
  "%(num)s mails from %(senders)s senders of %(domain)s were put into %(target)s by hand": "%(num)s Mails von %(senders)s Absendern von %(domain)s kamen von Hand nach „%(target)s“",
+ "%(num)s month": [
+  "%(num)s Monat",
+  "%(num)s Monate"
+ ],
  "%(num)s more is taken by a rule above": [
   "%(num)s weitere Mail fängt schon eine Regel darüber ab",
   "%(num)s weitere Mails fängt schon eine Regel darüber ab"
@@ -123,6 +127,8 @@
   "%(num)s der Mails ist älter als %(days)s Tage: Der nächste Lauf holt sie nicht wieder ab – das Nachsortieren unter Wartung schon.",
   "%(num)s der Mails sind älter als %(days)s Tage: Der nächste Lauf holt sie nicht wieder ab – das Nachsortieren unter Wartung schon."
  ],
+ "%(num)s old mail(s) forgotten": "%(num)s alte Mail(s) vergessen",
+ "%(num)s old mail(s) would be forgotten": "%(num)s alte Mail(s) würden vergessen",
  "%(num)s rule · runs by itself once a day.": [
   "%(num)s Regel · läuft einmal am Tag von selbst.",
   "%(num)s Regeln · laufen einmal am Tag von selbst."
@@ -336,6 +342,8 @@
  "Folder that new mails are sorted from. Usually INBOX.": "Ordner, aus dem neue Mails einsortiert werden. Meist INBOX.",
  "Follows the encryption: 587 for STARTTLS, 465 for SSL/TLS. Change it only if your provider names another one.": "Folgt der Verschlüsselung: 587 für STARTTLS, 465 für SSL/TLS. Nur ändern, wenn dein Anbieter einen anderen nennt.",
  "For Gmail an app password. Leave empty to keep the current one.": "Bei Gmail ein App-Passwort. Leer lassen, um das bisherige zu behalten.",
+ "Forget mails after": "Mails vergessen nach",
+ "Forget mails after: at least %(min)s months, or keep everything.": "Mails vergessen nach: mindestens %(min)s Monate, oder alles behalten.",
  "Form expired – please reload the page.": "Formular abgelaufen – bitte die Seite neu laden.",
  "From": "Absender",
  "From date": "Ab Datum",
@@ -829,6 +837,7 @@
  "The next one went through again.": "Der nächste lief wieder durch.",
  "The next run moves the mail to %(folder)s.": "Der nächste Lauf verschiebt die Mail nach %(folder)s.",
  "The outgoing mail server of your provider, e.g. smtp.example.com. Empty: Sortroom sends no mail.": "Der Postausgangsserver deines Anbieters, z. B. smtp.example.com. Leer: Sortroom schickt keine Mails.",
+ "The reconcile drops mails that were sorted longer ago from the log: they leave the Mails page and the statistics, and the sender, subject and category of old mail are no longer kept. Mails still in the inbox for review stay. Undo reaches back 6 months at most anyway. A mail that was forgotten and is put back into the inbox is sorted again. Keep everything: nothing is forgotten.": "Der Abgleich nimmt Mails, die vor längerer Zeit sortiert wurden, aus dem Protokoll: Sie verschwinden von der Mails-Seite und aus den Statistiken, und Absender, Betreff und Kategorie alter Mails werden nicht mehr gespeichert. Mails, die noch zur Prüfung im Posteingang liegen, bleiben. „Rückgängig“ reicht ohnehin höchstens 6 Monate zurück. Eine vergessene Mail, die wieder in den Posteingang gelegt wird, wird erneut sortiert. Alles behalten: Nichts wird vergessen.",
  "The run stopped with an error.": "Der Lauf ist mit einem Fehler abgebrochen.",
  "The same as the saved description.": "Entspricht der gespeicherten Beschreibung.",
  "The same run as the scheduled one: new mails of the last %(days)s days that are older than the waiting time.": "Derselbe Lauf wie der geplante: neue Mails der letzten %(days)s Tage, die älter als die Wartezeit sind.",
@@ -986,6 +995,7 @@
  "imap.gmail.com · sign-in with Google": "imap.gmail.com · Anmeldung mit Google",
  "in %(folder)s": "in %(folder)s",
  "just now": "gerade eben",
+ "keep everything": "alles behalten",
  "last %(when)s": "zuletzt %(when)s",
  "last %(when)s · next %(time)s": "zuletzt %(when)s · nächster %(time)s",
  "leave in the inbox": "im Posteingang lassen",

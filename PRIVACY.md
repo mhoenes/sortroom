@@ -94,6 +94,11 @@ All of it stays on the machine that runs Sortroom, in its folders:
   how their log entries looked before; the unsubscribe links of senders and when you
   unsubscribed; suggestions you dismissed; when tasks last ran and whether a failure was
   already reported; and a log of the runs. Mail text is not stored.
+  The log keeps every sorted mail until you ask it to forget: **Settings → Log → Forget
+  mails after** (never by default; 6 months at the earliest) makes the reconcile remove
+  mails sorted longer ago, with the corrections, undo entries and senders that only they
+  needed. Mails still waiting in the inbox for review stay, and so do senders you
+  unsubscribed from. A forgotten mail that is put back into the inbox is sorted again.
 - `mailboxes/<id>/reports/` – dry-run reports with sender, subject and category.
 - `mailboxes/.digest-sent` – the day the daily summary was last sent.
 - `logs/sortroom.log` – the application log. It can contain senders and subjects: of

@@ -12,7 +12,7 @@ Reads a few header lines of every mail in every folder; changes nothing on the s
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from imap_tools import MailBox
@@ -133,11 +133,20 @@ def run_reconcile(cfg: Config, creds: Credentials, base_dir: Path, live: bool) -
             store.set_meta("last_reconcile", datetime.now().isoformat(timespec="seconds"))
         else:
             log.info("dry run - log not changed")
+        forgotten = 0
+        if cfg.forget_after_months:
+            forgotten = store.forget_before(datetime.now() - timedelta(days=round(cfg.forget_after_months * 30.44)),
+                                            dry=not live)
+            log.info("%d mail(s) sorted more than %d months ago %s the log", forgotten, cfg.forget_after_months,
+                     "are forgotten by" if live else "would be forgotten by")
         summary = _("%(gone)s mail(s) no longer in the mailbox, %(back)s back again, %(filed)s filed by hand",
                     gone=len(gone), back=len(back), filed=len(filed))
+        if forgotten:
+            summary += " – " + (_("%(num)s old mail(s) forgotten", num=forgotten) if live
+                                else _("%(num)s old mail(s) would be forgotten", num=forgotten))
         if not live:
             summary += " – " + _("dry run, nothing changed")
         return {"ok": True, "live": live, "gone": len(gone), "back": len(back), "filed": len(filed),
-                "summary": summary}
+                "forgotten": forgotten, "summary": summary}
     finally:
         store.close()

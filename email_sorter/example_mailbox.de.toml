@@ -36,6 +36,9 @@ interval_minutes = 10         # a normal run every N minutes
 reconcile_enabled = true
 reconcile_hours = 24          # reconcile the log with the mailbox every N hours
 
+[log]
+forget_after_months = 0       # 0 = keep every sorted mail in the log; 6 or more: the reconcile forgets older ones
+
 # ---------------------------------------------------------------------------
 # Categories
 #   description  what the model reads to decide - the more precise, the better

@@ -20,8 +20,8 @@ import tomlkit
 from tomlkit.items import AoT, Table
 
 from .. import jobs
-from ..config import (DELETE_MAX_DAYS, EXAMPLE_MAILBOXES, IMAP_AUTHS, INBOX_ACTION, SECRETS_FILE, Config,
-                      ConfigError, Credentials,
+from ..config import (DELETE_MAX_DAYS, EXAMPLE_MAILBOXES, IMAP_AUTHS, INBOX_ACTION, MIN_FORGET_MONTHS,
+                      SECRETS_FILE, Config, ConfigError, Credentials,
                       Mailbox, _imap_login, _read_toml, config_from_raw, default_label, mailbox_id_for, read_secrets,
                       secrets_writable, stored_credentials, valid_mailbox_id, write_secrets)
 from ..i18n import DEFAULT_LANGUAGE, LANGUAGES, THEMES, _
@@ -332,6 +332,15 @@ def _settings_doc(box: Mailbox, form: dict) -> tuple[tomlkit.TOMLDocument, str, 
             schedule["reconcile_enabled"] = _checked(form, "reconcile_enabled")
             schedule["reconcile_hours"] = _number(form, "reconcile_hours", _("Interval in hours"), 1, 720,
                                                   integer=True)
+    if "forget_after_months" in form:  # the settings page always sends it
+        months = _number(form, "forget_after_months", _("Forget mails after"), 0, 120, integer=True)
+        if months and months < MIN_FORGET_MONTHS:
+            raise EditError(_("Forget mails after: at least %(min)s months, or keep everything.",
+                              min=MIN_FORGET_MONTHS), "forget_after_months")
+        log_table = doc.setdefault("log", tomlkit.table())
+        _set(log_table, "forget_after_months", months, default=0)
+        if not log_table:
+            del doc["log"]
     rules["lookback_days"] = _number(form, "lookback_days", _("Look-back in days"), 1, 365, integer=True)
     rules["max_per_run"] = _number(form, "max_per_run", _("Max. mails per run"), 1, 5000, integer=True)
     _set(rules, "expired_folder", _folder(form, "expired_folder", _("Default folder for expired mail")))
