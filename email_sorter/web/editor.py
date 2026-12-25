@@ -356,7 +356,7 @@ SETTINGS_FIELDS = {"name", "box_id", "imap_host", "imap_port", "source_folder", 
                    "imap_password", "oauth_client_id", "oauth_client_secret", "oauth_tenant", "min_confidence",
                    "action_flag_threshold",
                    "expiry_threshold", "min_age_hours", "lookback_days", "max_per_run", "expired_folder",
-                   "schedule_minutes", "reconcile_hours"}
+                   "schedule_minutes", "reconcile_hours", "forget_after_months"}
 
 
 def _settings_page(request: Request, box_id: str, form: dict | None = None, error: EditError | str | None = None,
@@ -373,6 +373,7 @@ def _settings_page(request: Request, box_id: str, form: dict | None = None, erro
                 "sort_read_at_once": cfg.sort_read_at_once,
                 "schedule_enabled": cfg.schedule_enabled, "schedule_minutes": cfg.schedule_minutes,
                 "reconcile_enabled": cfg.reconcile_enabled, "reconcile_hours": cfg.reconcile_hours,
+                "forget_after_months": cfg.forget_after_months,
                 "lookback_days": cfg.lookback_days, "max_per_run": cfg.max_per_run,
                 "expired_folder": cfg.expired_folder or "", "imap_user": login["stored_user"],
                 "imap_auth": cfg.imap_auth, "oauth_client_id": cfg.oauth_client_id, "oauth_tenant": cfg.oauth_tenant}

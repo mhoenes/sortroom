@@ -163,6 +163,18 @@
         {{ field_error('reconcile_hours') }}
       </div>
     </section>
+    <section class="card stack" id="log">
+      <h2>{{ _('Log') }}</h2>
+      {% set months = form.forget_after_months|default(0)|int %}
+      <div class="grid cols-3">
+        <div class="f"><label class="lt" for="forget_after_months">{{ _('Forget mails after') }} {{ help(_('The reconcile drops mails that were sorted longer ago from the log: they leave the Mails page and the statistics, and the sender, subject and category of old mail are no longer kept. Mails still in the inbox for review stay. Undo reaches back 6 months at most anyway. A mail that was forgotten and is put back into the inbox is sorted again. Keep everything: nothing is forgotten.')) }}</label>
+          <select name="forget_after_months" id="forget_after_months"{{ invalid('forget_after_months') }}>
+            <option value="0"{% if not months %} selected{% endif %}>{{ _('keep everything') }}</option>
+            {% for n in ([6, 12, 24, 36] if months in (0, 6, 12, 24, 36) else ([6, 12, 24, 36] + [months])|sort) %}<option value="{{ n }}"{% if n == months %} selected{% endif %}>{{ ngettext('%(num)s month', '%(num)s months', n) }}</option>{% endfor %}
+          </select>{{ field_error('forget_after_months') }}
+        </div>
+      </div>
+    </section>
     {# stays in view while the cards above scroll past; the connection test saves nothing #}
     {% if editable %}<div class="actions savebar"><button class="btn primary" type="submit">{{ _('Save settings') }}</button>
       <span class="hint unsaved" hidden>{{ _('Not saved yet') }}</span></div>{% endif %}
