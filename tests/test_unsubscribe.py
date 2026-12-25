@@ -1,9 +1,11 @@
+import shutil
 import socket
 from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 from imap_tools import MailMessage
+from urllib3.util import connection as urllib3_connection
 
 from email_sorter import imap, reconcile, unsubscribe
 from email_sorter.classifier import Decision
@@ -146,14 +148,14 @@ def _resolve(ip):
 def test_one_click_posts_to_public_https_links_only(monkeypatch):
     sent = []
 
-    def post(url, **kw):
-        sent.append((url, kw["data"], kw["allow_redirects"]))
+    def post(url, host, address):
+        sent.append((url, host, address))
         return SimpleNamespace(status_code=200 if "ok" in url else 410)
 
-    monkeypatch.setattr(unsubscribe.requests, "post", post)
+    monkeypatch.setattr(unsubscribe, "_post", post)
     monkeypatch.setattr(unsubscribe.socket, "getaddrinfo", _resolve("93.184.215.14"))
     assert unsubscribe.one_click("https://list.example/ok?id=1") == 200
-    assert sent == [("https://list.example/ok?id=1", {"List-Unsubscribe": "One-Click"}, False)]
+    assert sent == [("https://list.example/ok?id=1", "list.example", "93.184.215.14")]
     with pytest.raises(unsubscribe.UnsubscribeError, match="410"):
         unsubscribe.one_click("https://list.example/gone")
     with pytest.raises(unsubscribe.UnsubscribeError, match="https"):
@@ -162,3 +164,99 @@ def test_one_click_posts_to_public_https_links_only(monkeypatch):
     with pytest.raises(unsubscribe.UnsubscribeError, match="keine"):
         unsubscribe.one_click("https://router.example/ok")
     assert len(sent) == 2
+
+
+def test_the_request_goes_to_the_address_that_was_checked(monkeypatch):
+    """A name server that answers a public address for the check and a private one for the connection (DNS
+    rebinding): the name is resolved once, and the connection is made to the checked address."""
+    answers = iter(["93.184.215.14", "192.168.1.1"])
+    lookups, connected = [], []
+
+    def getaddrinfo(host, port, **kw):
+        lookups.append(host)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(answers), port))]
+
+    def create_connection(address, *a, **kw):
+        connected.append(address)
+        raise OSError("no route in the test")
+
+    monkeypatch.setattr(unsubscribe.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(urllib3_connection, "create_connection", create_connection)
+    with pytest.raises(unsubscribe.UnsubscribeError, match="list.example"):
+        unsubscribe.one_click("https://list.example/u")
+    assert connected == [("93.184.215.14", 443)] and lookups == ["list.example"]
+
+
+def test_the_next_checked_address_is_tried_when_one_does_not_connect(monkeypatch):
+    infos = [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:2800:220:1::1", 443, 0, 0)),
+             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 443))]
+    monkeypatch.setattr(unsubscribe.socket, "getaddrinfo", lambda *a, **kw: infos)
+    tried = []
+
+    def post(url, host, address):
+        tried.append(address)
+        if ":" in address:
+            raise unsubscribe.requests.ConnectionError("unreachable")
+        return SimpleNamespace(status_code=200)
+
+    monkeypatch.setattr(unsubscribe, "_post", post)
+    assert unsubscribe.one_click("https://list.example/u") == 200
+    assert tried == ["2606:2800:220:1::1", "93.184.215.14"]
+
+
+@pytest.fixture
+def tls_server(tmp_path, monkeypatch):
+    """A local HTTPS server whose certificate is for list.example: what a connection by IP address has to get right
+    is the host name in the handshake, the certificate check and the Host header."""
+    import http.server
+    import ssl
+    import subprocess
+    import threading
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is needed to make a test certificate")
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=list.example",
+                    "-addext", "subjectAltName=DNS:list.example", "-keyout", str(key), "-out", str(cert)],
+                   check=True, capture_output=True)
+    seen = {"requests": [], "sni": []}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+            seen["requests"].append((self.path, self.headers["Host"], body))
+            self.send_response(302 if self.path == "/moved" else 200)
+            self.send_header("Location", "http://127.0.0.1:1/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    context.sni_callback = lambda sock, name, ctx: seen["sni"].append(name)
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(cert))  # this certificate is the one to trust
+    monkeypatch.setattr(unsubscribe, "_public", lambda host, port: ["127.0.0.1"])  # (the check itself: see above)
+    yield SimpleNamespace(port=server.server_address[1], seen=seen)
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_connection_by_address_still_checks_the_host_name(tls_server):
+    port = tls_server.port
+    assert unsubscribe.one_click(f"https://list.example:{port}/ok?id=7") == 200
+    assert tls_server.seen["sni"] == ["list.example"]  # not the IP address
+    assert tls_server.seen["requests"] == [("/ok?id=7", f"list.example:{port}", "List-Unsubscribe=One-Click")]
+    assert unsubscribe.one_click(f"https://list.example:{port}/moved") == 302  # a redirect is not followed
+    assert [r[0] for r in tls_server.seen["requests"]] == ["/ok?id=7", "/moved"]
+
+
+def test_a_certificate_for_another_name_is_refused(tls_server):
+    with pytest.raises(unsubscribe.UnsubscribeError, match="other.example.*(mismatch|match)"):
+        unsubscribe.one_click(f"https://other.example:{tls_server.port}/ok")
+    assert tls_server.seen["requests"] == []
